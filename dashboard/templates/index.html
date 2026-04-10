@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Smart Manhole Monitoring System — Real-time IoT dashboard for hazardous manhole condition detection using ESP32.">
+    <title>Smart Manhole Monitor | MH-01 Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ════════════════ TOAST OVERLAY ════════════════ -->
+<div id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+<div class="app-wrapper">
+
+    <!-- ════════════════ HEADER ════════════════ -->
+    <header class="top-bar">
+        <div class="header-left">
+            <div class="logo-icon"><i class="fas fa-broadcast-tower"></i></div>
+            <div class="header-title">
+                <h1>Smart Manhole Monitor</h1>
+                <span class="header-subtitle">IoT Hazard Detection System &nbsp;·&nbsp; ESP32 + PlatformIO</span>
+            </div>
+        </div>
+
+        <div class="header-center">
+            <div class="mode-toggle" id="mode-toggle" role="group" aria-label="Input mode selection">
+                <button class="mode-btn active" id="btn-manual" data-mode="manual">
+                    <i class="fas fa-sliders-h"></i> Manual Sliders
+                </button>
+                <button class="mode-btn" id="btn-serial" data-mode="serial">
+                    <i class="fas fa-usb"></i> Live ESP32
+                </button>
+            </div>
+        </div>
+
+        <div class="header-right">
+            <div class="conn-badge" id="conn-badge">
+                <span class="conn-dot" id="conn-dot"></span>
+                <span id="conn-text">Online</span>
+            </div>
+            <div class="header-clock" id="header-clock">--:--:--</div>
+        </div>
+    </header>
+
+    <!-- ════════════════ METADATA STRIP ════════════════ -->
+    <div class="meta-strip">
+        <div class="meta-card">
+            <i class="fas fa-hashtag"></i>
+            <div>
+                <span class="meta-label">Manhole ID</span>
+                <span class="meta-value" id="meta-id">MH-01</span>
+            </div>
+        </div>
+        <div class="meta-card">
+            <i class="fas fa-road"></i>
+            <div>
+                <span class="meta-label">Location</span>
+                <span class="meta-value" id="meta-location">Main St &amp; 5th Ave</span>
+            </div>
+        </div>
+        <div class="meta-card">
+            <i class="fas fa-satellite"></i>
+            <div>
+                <span class="meta-label">GPS</span>
+                <span class="meta-value" id="meta-gps">12.9716°N 77.5946°E</span>
+            </div>
+        </div>
+        <div class="meta-card">
+            <i class="fas fa-clock"></i>
+            <div>
+                <span class="meta-label">Last Updated</span>
+                <span class="meta-value" id="meta-updated">--:--:--</span>
+            </div>
+        </div>
+        <div class="meta-card">
+            <i class="fas fa-wifi"></i>
+            <div>
+                <span class="meta-label">Connectivity</span>
+                <span class="meta-value" id="meta-conn">WiFi</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════ MAIN GRID (3 cols) ════════════════ -->
+    <main class="main-grid">
+
+        <!-- COL 1 · Sensor Controls -->
+        <section class="panel control-panel" id="controls-panel">
+            <h2><i class="fas fa-sliders-h"></i> Simulation Controls</h2>
+
+            <!-- Overlay shown in serial mode -->
+            <div id="serial-mode-overlay" class="serial-overlay hidden">
+                <i class="fas fa-usb"></i>
+                <p>Live ESP32 Mode Active</p>
+                <span>Run <code>python serial_bridge.py</code> to stream data</span>
+            </div>
+
+            <div class="controls-inner" id="controls-inner">
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="mq4"><i class="fas fa-fire"></i> MQ4 Methane</label>
+                        <span class="ctrl-value"><span id="mq4-val">0</span> ppm</span>
+                    </div>
+                    <input type="range" id="mq4" class="sensor-slider" min="0" max="4000" value="0" step="10" data-key="mq4">
+                    <div class="slider-track-info">
+                        <span>0</span><span class="tmark" style="left:50%">⚠ 2000</span><span>4000</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="mq135"><i class="fas fa-smog"></i> MQ135 Air Quality</label>
+                        <span class="ctrl-value"><span id="mq135-val">0</span> ppm</span>
+                    </div>
+                    <input type="range" id="mq135" class="sensor-slider" min="0" max="4000" value="0" step="10" data-key="mq135">
+                    <div class="slider-track-info">
+                        <span>0</span><span class="tmark" style="left:50%">⚠ 2000</span><span>4000</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="mq136"><i class="fas fa-wind"></i> MQ136 H₂S</label>
+                        <span class="ctrl-value"><span id="mq136-val">0</span> ppm</span>
+                    </div>
+                    <input type="range" id="mq136" class="sensor-slider" min="0" max="4000" value="0" step="10" data-key="mq136">
+                    <div class="slider-track-info">
+                        <span>0</span><span class="tmark" style="left:50%">⚠ 2000</span><span>4000</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="water"><i class="fas fa-water"></i> Water Dist. (Ultrasonic)</label>
+                        <span class="ctrl-value"><span id="water-val">20</span> cm</span>
+                    </div>
+                    <input type="range" id="water" class="sensor-slider" min="0" max="100" value="20" step="1" data-key="water">
+                    <div class="slider-track-info">
+                        <span>0 (flood)</span><span class="tmark" style="left:15%">⚠ 15cm</span><span>100cm safe</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="temperature"><i class="fas fa-thermometer-half"></i> Temperature</label>
+                        <span class="ctrl-value"><span id="temperature-val">25</span> °C</span>
+                    </div>
+                    <input type="range" id="temperature" class="sensor-slider" min="-10" max="60" value="25" step="1" data-key="temperature">
+                    <div class="slider-track-info">
+                        <span>-10°C</span><span class="tmark" style="left:79%">⚠ 45°C</span><span>60°C</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <div class="control-header">
+                        <label for="humidity"><i class="fas fa-tint"></i> Humidity</label>
+                        <span class="ctrl-value"><span id="humidity-val">60</span> %</span>
+                    </div>
+                    <input type="range" id="humidity" class="sensor-slider" min="0" max="100" value="60" step="1" data-key="humidity">
+                    <div class="slider-track-info">
+                        <span>0%</span><span class="tmark" style="left:90%">⚠ 90%</span><span>100%</span>
+                    </div>
+                </div>
+
+                <div class="control-group toggle-group">
+                    <div class="toggle-label">
+                        <i class="fas fa-weight-hanging"></i>
+                        <span>Tilt Sensor (Tamper Detection)</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="tilt">
+                        <span class="slider-toggle round"></span>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <!-- COL 2 · Animated Manhole Visualization -->
+        <section class="panel viz-panel">
+            <h2><i class="fas fa-eye"></i> Live Visualization</h2>
+
+            <div class="manhole-viz-wrapper">
+                <svg id="manhole-svg" viewBox="0 0 200 295" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Manhole cross-section visualization">
+                    <defs>
+                        <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#60a5fa"/>
+                            <stop offset="100%" stop-color="#1d4ed8"/>
+                        </linearGradient>
+                        <linearGradient id="waterGradDanger" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#fca5a5"/>
+                            <stop offset="100%" stop-color="#991b1b"/>
+                        </linearGradient>
+                        <linearGradient id="shaftGrad" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#1a2540"/>
+                            <stop offset="100%" stop-color="#0d1524"/>
+                        </linearGradient>
+                        <linearGradient id="groundGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#374151"/>
+                            <stop offset="100%" stop-color="#1f2937"/>
+                        </linearGradient>
+                        <filter id="red-glow" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="4" result="blur"/>
+                            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                        </filter>
+                    </defs>
+
+                    <!-- Pulsing alert ring -->
+                    <circle id="svg-alert-ring" cx="100" cy="52" r="57" fill="none"
+                            stroke="#ef4444" stroke-width="2.5" opacity="0">
+                        <animate attributeName="r" values="57;65;57" dur="1.4s" repeatCount="indefinite"/>
+                        <animate attributeName="opacity" values="0.85;0.05;0.85" dur="1.4s" repeatCount="indefinite"/>
+                    </circle>
+
+                    <!-- Ground / road surface -->
+                    <rect x="0" y="66" width="200" height="22" fill="url(#groundGrad)"/>
+                    <rect x="0" y="63" width="200" height="5" fill="#4b5563"/>
+                    <!-- Road lane markings -->
+                    <rect x="5"   y="73" width="32" height="3" rx="1.5" fill="#374151"/>
+                    <rect x="163" y="73" width="32" height="3" rx="1.5" fill="#374151"/>
+
+                    <!-- Manhole outer frame -->
+                    <ellipse cx="100" cy="70" rx="55" ry="9" fill="#475569"/>
+                    <ellipse cx="100" cy="69" rx="51" ry="8" fill="#334155"/>
+
+                    <!-- Manhole lid (tilts on tamper) -->
+                    <g id="lid-group" style="transform-origin:100px 52px; transform:rotate(0deg); transition:transform 0.6s ease;">
+                        <ellipse cx="100" cy="52" rx="47" ry="8" fill="#64748b"/>
+                        <!-- Lid hash pattern -->
+                        <line x1="77" y1="52" x2="123" y2="52" stroke="#94a3b8" stroke-width="0.9" opacity="0.55"/>
+                        <line x1="100" y1="44" x2="100" y2="60" stroke="#94a3b8" stroke-width="0.9" opacity="0.55"/>
+                        <line x1="83"  y1="46" x2="117" y2="58" stroke="#94a3b8" stroke-width="0.6" opacity="0.35"/>
+                        <line x1="83"  y1="58" x2="117" y2="46" stroke="#94a3b8" stroke-width="0.6" opacity="0.35"/>
+                        <!-- Centre bolt -->
+                        <ellipse cx="100" cy="52" rx="8"  ry="2.5" fill="#475569"/>
+                        <ellipse cx="100" cy="52" rx="4.5" ry="1.5" fill="#64748b"/>
+                    </g>
+
+                    <!-- Shaft body -->
+                    <rect x="49" y="77" width="102" height="184" rx="3" fill="#243047"/>
+                    <rect x="52" y="77" width="96"  height="184" fill="url(#shaftGrad)"/>
+
+                    <!-- Interior sensor indicators -->
+                    <circle cx="65" cy="108" r="3" fill="#3b82f6" opacity="0.9"/>
+                    <line   x1="68" y1="108" x2="82" y2="108" stroke="#3b82f6" stroke-width="0.8" opacity="0.5"/>
+                    <circle cx="65" cy="124" r="3" fill="#10b981" opacity="0.9"/>
+                    <line   x1="68" y1="124" x2="82" y2="124" stroke="#10b981" stroke-width="0.8" opacity="0.5"/>
+                    <circle cx="65" cy="140" r="3" fill="#f59e0b" opacity="0.9"/>
+                    <line   x1="68" y1="140" x2="82" y2="140" stroke="#f59e0b" stroke-width="0.8" opacity="0.5"/>
+
+                    <!-- Depth ruler (right side) -->
+                    <line x1="150" y1="79" x2="150" y2="261" stroke="#1e3a5f" stroke-width="1"/>
+                    <line x1="147" y1="79"  x2="153" y2="79"  stroke="#2d5a8e" stroke-width="1"/>
+                    <line x1="147" y1="170" x2="153" y2="170" stroke="#2d5a8e" stroke-width="1"/>
+                    <line x1="147" y1="261" x2="153" y2="261" stroke="#2d5a8e" stroke-width="1"/>
+                    <text x="155" y="82"  fill="#475569" font-size="7" font-family="monospace">0cm</text>
+                    <text x="155" y="173" fill="#475569" font-size="7" font-family="monospace">50cm</text>
+                    <text x="155" y="264" fill="#475569" font-size="7" font-family="monospace">100cm</text>
+
+                    <!-- Overflow threshold dashed line (at 15cm = y≈105) -->
+                    <line id="thresh-line" x1="52" y1="105" x2="148" y2="105"
+                          stroke="#f59e0b" stroke-width="1" stroke-dasharray="5,3" opacity="0.8"/>
+                    <text x="54" y="102" fill="#f59e0b" font-size="7" font-family="monospace">⚠ 15cm</text>
+
+                    <!-- Gas particles (animated, shown on GAS alert) -->
+                    <g id="gas-particles" opacity="0">
+                        <circle cx="75"  cy="175" r="5.5" fill="#a3e635" opacity="0.8">
+                            <animate attributeName="cy"      values="175;90;175"   dur="3s"   repeatCount="indefinite"/>
+                            <animate attributeName="opacity" values="0.8;0;0.8"    dur="3s"   repeatCount="indefinite"/>
+                        </circle>
+                        <circle cx="100" cy="145" r="4"   fill="#86efac" opacity="0.85">
+                            <animate attributeName="cy"      values="145;80;145"   dur="2.5s" repeatCount="indefinite"/>
+                            <animate attributeName="opacity" values="0.85;0;0.85"  dur="2.5s" repeatCount="indefinite"/>
+                        </circle>
+                        <circle cx="124" cy="165" r="6"   fill="#a3e635" opacity="0.75">
+                            <animate attributeName="cy"      values="165;88;165"   dur="3.5s" repeatCount="indefinite"/>
+                            <animate attributeName="opacity" values="0.75;0;0.75"  dur="3.5s" repeatCount="indefinite"/>
+                        </circle>
+                        <circle cx="86"  cy="190" r="3.5" fill="#bef264" opacity="0.9">
+                            <animate attributeName="cy"      values="190;110;190"  dur="2s"   repeatCount="indefinite"/>
+                            <animate attributeName="opacity" values="0.9;0;0.9"    dur="2s"   repeatCount="indefinite"/>
+                        </circle>
+                        <circle cx="113" cy="158" r="4.5" fill="#86efac" opacity="0.8">
+                            <animate attributeName="cy"      values="158;95;158"   dur="2.8s" repeatCount="indefinite"/>
+                            <animate attributeName="opacity" values="0.8;0;0.8"    dur="2.8s" repeatCount="indefinite"/>
+                        </circle>
+                    </g>
+
+                    <!-- Water fill (y and height set dynamically by JS) -->
+                    <rect id="water-fill"    x="52" y="231" width="96" height="30" fill="url(#waterGrad)" opacity="0.88"/>
+                    <rect id="water-shimmer" x="52" y="229" width="96" height="3"  rx="1.5" fill="#93c5fd" opacity="0.95"/>
+
+                    <!-- Overflow arrows (shown when OVERFLOW) -->
+                    <g id="overflow-arrows" opacity="0">
+                        <text x="17"  y="88" fill="#ef4444" font-size="22" font-weight="bold">↑</text>
+                        <text x="167" y="88" fill="#ef4444" font-size="22" font-weight="bold">↑</text>
+                    </g>
+
+                    <!-- Status label inside shaft -->
+                    <text id="viz-status-text" x="112" y="210" text-anchor="middle"
+                          fill="#10b981" font-size="9" font-family="monospace"
+                          font-weight="bold" letter-spacing="0.8">● SAFE</text>
+                </svg>
+
+                <div class="viz-legend">
+                    <div class="legend-item"><span class="ldot" style="background:#3b82f6"></span>Gas Sensors</div>
+                    <div class="legend-item"><span class="ldot" style="background:#10b981"></span>DHT22</div>
+                    <div class="legend-item"><span class="ldot" style="background:#f59e0b"></span>Ultrasonic</div>
+                    <div class="legend-item"><span class="ldot" style="background:#60a5fa"></span>Water Level</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- COL 3 · System Status -->
+        <section class="panel status-panel">
+            <h2><i class="fas fa-shield-halved"></i> System Status</h2>
+
+            <!-- Main alert box -->
+            <div class="status-alert safe" id="status-alert">
+                <div class="status-icon-wrap">
+                    <i class="fas fa-circle-check" id="status-icon"></i>
+                </div>
+                <div class="status-text">
+                    <h3 id="system-status">SYSTEM SAFE</h3>
+                    <span class="priority-badge safe" id="priority-badge">PRIORITY 0 — SAFE</span>
+                </div>
+            </div>
+
+            <!-- LCD simulation -->
+            <div class="lcd-container">
+                <div class="lcd-bezel">
+                    <div class="lcd-header-bar">16×2 I²C LCD &nbsp;·&nbsp; 0x27</div>
+                    <div class="lcd-screen"  id="lcd-screen">SYSTEM SAFE</div>
+                    <div class="lcd-line2"   id="lcd-line2">T:25.0C H:60.0%</div>
+                </div>
+            </div>
+
+            <!-- LED + Buzzer -->
+            <div class="hardware-indicators">
+                <div class="indicator-group">
+                    <div class="led green" id="led-indicator"></div>
+                    <span class="ind-label">Status LED</span>
+                    <span class="ind-state" id="led-state">GREEN</span>
+                </div>
+                <div class="indicator-divider"></div>
+                <div class="indicator-group">
+                    <div class="buzzer off" id="buzzer-indicator">
+                        <i class="fas fa-volume-mute" id="buzzer-icon"></i>
+                    </div>
+                    <span class="ind-label">Buzzer</span>
+                    <span class="ind-state" id="buzzer-text">OFF</span>
+                </div>
+            </div>
+
+            <!-- Quick info rows -->
+            <div class="priority-info">
+                <div class="priority-row">
+                    <span class="pr-label"><i class="fas fa-bell"></i> Alert Level</span>
+                    <span class="pr-val" id="pr-level">—</span>
+                </div>
+                <div class="priority-row">
+                    <span class="pr-label"><i class="fas fa-toggle-on"></i> Input Mode</span>
+                    <span class="pr-val" id="pr-mode">Manual</span>
+                </div>
+                <div class="priority-row">
+                    <span class="pr-label"><i class="fas fa-timer"></i> Uptime</span>
+                    <span class="pr-val" id="pr-uptime">00:00:00</span>
+                </div>
+                <div class="priority-row">
+                    <span class="pr-label"><i class="fas fa-triangle-exclamation"></i> Alerts Today</span>
+                    <span class="pr-val" id="pr-alerts">0</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ════════════════ SENSOR CARDS ROW ════════════════ -->
+    <div class="sensor-cards-row">
+        <div class="sensor-card" id="card-mq4">
+            <div class="sc-icon"><i class="fas fa-fire"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">MQ4 Methane</span>
+                <span class="sc-value" id="disp-mq4">0 ppm</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-mq4"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-mq135">
+            <div class="sc-icon"><i class="fas fa-smog"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">MQ135 Air Quality</span>
+                <span class="sc-value" id="disp-mq135">0 ppm</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-mq135"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-mq136">
+            <div class="sc-icon"><i class="fas fa-wind"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">MQ136 H₂S</span>
+                <span class="sc-value" id="disp-mq136">0 ppm</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-mq136"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-water">
+            <div class="sc-icon"><i class="fas fa-water"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">Water Level</span>
+                <span class="sc-value" id="disp-water">20 cm</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-water" style="width:80%"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-temp">
+            <div class="sc-icon"><i class="fas fa-thermometer-half"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">Temperature</span>
+                <span class="sc-value" id="disp-temperature">25.0 °C</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-temp" style="width:50%"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-hum">
+            <div class="sc-icon"><i class="fas fa-tint"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">Humidity</span>
+                <span class="sc-value" id="disp-humidity">60.0 %</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-hum" style="width:60%"></div></div>
+            </div>
+        </div>
+        <div class="sensor-card" id="card-tilt">
+            <div class="sc-icon"><i class="fas fa-weight-hanging"></i></div>
+            <div class="sc-body">
+                <span class="sc-label">Tilt Sensor</span>
+                <span class="sc-value" id="disp-tilt">Normal</span>
+                <div class="sc-bar"><div class="sc-bar-fill" id="bar-tilt" style="width:0%"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════ BOTTOM ROW: Charts + Logs ════════════════ -->
+    <div class="bottom-row">
+
+        <!-- Historical Trend Charts -->
+        <section class="panel charts-panel">
+            <div class="charts-header">
+                <h2><i class="fas fa-chart-line"></i> Historical Trends</h2>
+                <div class="chart-tabs" role="tablist">
+                    <button class="chart-tab active" data-chart="gas"   role="tab">Gas Levels</button>
+                    <button class="chart-tab"         data-chart="water" role="tab">Water Level</button>
+                    <button class="chart-tab"         data-chart="env"   role="tab">Temp / Humidity</button>
+                </div>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="gas-chart"  ></canvas>
+                <canvas id="water-chart" class="chart-hidden"></canvas>
+                <canvas id="env-chart"   class="chart-hidden"></canvas>
+            </div>
+        </section>
+
+        <!-- Activity Log -->
+        <section class="panel logs-panel">
+            <div class="logs-header">
+                <h2><i class="fas fa-terminal"></i> Activity Log</h2>
+                <button class="clear-btn" id="clear-logs-btn" aria-label="Clear activity log">
+                    <i class="fas fa-trash-alt"></i> Clear
+                </button>
+            </div>
+            <div class="log-container" id="log-container" role="log" aria-live="polite">
+                <div class="log-entry info">
+                    <span class="log-time">[--:--:--]</span>
+                    <span class="log-msg">System initializing...</span>
+                </div>
+            </div>
+        </section>
+
+    </div><!-- /bottom-row -->
+</div><!-- /app-wrapper -->
+
+<script src="/static/script.js"></script>
+</body>
+</html>
